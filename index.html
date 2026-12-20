@@ -1,0 +1,615 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Santa's Sleigh Run</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="syncd-ui.css">
+<style>
+.app { max-width: 1180px; }
+.topbar, footer { flex-wrap: nowrap; white-space: nowrap; }
+.brand svg { align-self: center; width: 21px; }
+#hud { flex-wrap: nowrap; }
+#timer { font-variant-numeric: tabular-nums; }
+#timer svg { width: 14px; fill: #ffefb5; }
+#stage { flex: 1; min-height: 0; max-height: min(820px, 180vw); padding: 0; isolation: isolate; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; }
+#menu { position: absolute; inset: 0; container-type: size; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; text-align: center;
+  text-shadow: 0 2px 6px #0a204c; }
+#panel { position: absolute; top: 39%; width: 100%; padding: 0 8px; display: grid; justify-items: center; gap: min(2cqh, 14px); }
+#heading { font-size: min(8.8cqw, 9cqh, 64px); font-weight: 850; letter-spacing: -.045em;
+  line-height: 1.06; color: white; text-shadow: 0 .065em 0 #122d62, 0 .1em .35em #10234d80; }
+#message { font-size: clamp(12px, min(3.9cqw, 3.5cqh), 18px); font-weight: 550; text-wrap: balance; }
+#actions { margin-top: min(1.3cqh, 8px); }
+#actions button { font-weight: 600; box-shadow: 0 3px 0 #102d6390; min-height: 44px; }
+#actions button.primary { padding-inline: 26px; }
+#actions button:not(.primary) { background: #142e59; border: 1px solid #ffffff59; }
+#actions button:not(.primary):hover { background: #224c85; }
+#play svg { width: 13px; fill: currentColor; }
+footer { font-size: 13px; color: var(--muted); }
+#night { color: #c4ddff; display: flex; align-items: center; gap: 6px; }
+#night svg { width: 16px; }
+kbd { font: inherit; color: var(--text); border: 1px solid var(--line); background: var(--panel); padding: 1px 6px; border-radius: 5px; }
+#touch { display: none; }
+@media (pointer: coarse), (max-width: 520px) { #keys { display: none; } #touch { display: inline; } }
+@media (max-width: 480px), (max-height: 360px) {
+  .app { padding: 8px; gap: 7px; }
+  #stage { border-radius: 14px; }
+  .topbar .brand { font-size: 14px; gap: 5px; }
+  .brand svg { width: 16px; }
+  .pill { font-size: 12px; gap: 4px; padding: 4px 7px; }
+  #hud { gap: 3px; }
+  footer { font-size: 12px; }
+}
+@media (max-width: 425px) { #record, .brand svg { display: none; } }
+@media (max-width: 350px) { #night svg { display: none; } }
+@media (max-width: 290px) { .topbar .brand, #night { display: none; } .topbar, footer { justify-content: center; } }
+@media (max-height: 220px) { footer.spread { display: none; } .app { padding: 3px; gap: 3px; } }
+@container (max-width: 405px) {
+  #actions { gap: 5px; }
+  #actions button:not(.primary) { font-size: 12px; padding-inline: 9px; }
+}
+@container (max-height: 320px) {
+  #panel { top: 35%; gap: 4px; }
+  #actions { margin: 0; }
+  #actions button { font-size: 13px; min-height: 32px; padding: 6px 12px; }
+}
+@container (max-height: 210px) {
+  #panel { top: 33%; gap: 2px; }
+  #heading { font-size: 17px; }
+  #message { font-size: 11px; }
+}
+@container (max-height: 170px) { #panel { top: auto; } }
+@container (max-height: 120px) { #heading { display: none; } }
+@container (max-width: 274px) { #actions button:not(.primary) { padding: 4px; font-size: 11px; min-height: 30px; } }
+</style>
+</head>
+<body class="game">
+<main class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="#ffd875" stroke-width="2" d="M12 8C2 9 4 -3 12 7C20 -3 22 9 12 8Z"/><path fill="#f33e55" d="M3 10h18v12H3z"/><path fill="#ff6570" d="M1 7h22v5H1z"/><path fill="#ffda75" d="M10 7h4v15h-4z"/></svg>
+      Santa's Sleigh Run
+    </div>
+    <div class="row" id="hud">
+      <span class="pill" id="timer" role="timer" aria-label="Time left">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M18 13A9 9 0 0 1 7 2a9 9 0 1 0 11 11Z"/></svg>
+        <b id="time">1:00</b>
+      </span>
+      <span class="pill">Score <b id="score">0</b></span>
+      <span class="pill" id="record">Best <b id="best">0</b></span>
+    </div>
+  </header>
+  <section class="card is-wide" id="stage">
+    <canvas aria-label="Drag or use the up and down arrows to fly. Tap, click or press Space to drop a present."></canvas>
+    <div id="menu">
+      <div id="panel" aria-live="polite">
+        <h1 class="title" id="heading">Santa’s Sleigh Run</h1>
+        <p id="message">Fill as many chimneys as you can in 60 seconds. Streaks earn extra points!</p>
+        <div class="row" id="actions">
+          <button class="primary big" id="play" disabled><svg viewBox="0 0 12 14" aria-hidden="true"><path d="M1 0L12 7L1 14Z"/></svg><span>Start night</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <footer class="spread">
+    <span id="night"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="M10 1v18M2 5l16 10M2 15L18 5M7 3l3 2 3-2M7 17l3-2 3 2M2 9l3-2V4M18 9l-3-2V4M2 11l3 2v3M18 11l-3 2v3"/></svg><span id="mode">Calm night</span></span>
+    <span id="keys"><kbd>↑</kbd> <kbd>↓</kbd> or drag to fly · <kbd>Space</kbd> or click to drop · High drops +5</span>
+    <span id="touch">Drag to fly · Tap to drop · High +5</span>
+  </footer>
+</main>
+<script src="syncd-game.js"></script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = document.querySelector('canvas'), ctx = canvas.getContext('2d');
+const modes = ['Calm night', 'Snowstorm', 'Rush hour'];
+const keys = new Set();
+const nightSeconds = 60, ticksPerSecond = 120, lowestChimney = 323;
+let room, player, seed, round = 1, mode = 0, best = 0, run = null;
+let width, height, verticalScale, drag, clock = 0;
+
+function mulberry32(a) {
+  return function () {
+    a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// Only poll results advance the shared course. A flight already in progress
+// keeps its own round, even if the rest of the room finishes first.
+function pollId() { return 'night-' + round; }
+function apply(event) {
+  if (event.type !== 'result' || event.id !== pollId() || !modes[event.choice]) return false;
+  mode = event.choice;
+  round++;
+  return true;
+}
+function ready() {
+  $('mode').textContent = modes[mode];
+  play.disabled = false;
+  if (run) {
+    $('message').textContent = 'Next night: ' + modes[mode];
+    play.querySelector('span').textContent = 'Play again';
+    $('actions').replaceChildren(play);
+  }
+}
+const play = $('play');
+Syncd.start({
+  onInit(info) {
+    room = info.inRoom;
+    player = info.you;
+    seed = info.seed;
+    info.events.forEach(apply);
+    ready();
+  },
+  onEvent(event) {
+    if (apply(event) && !run?.seconds) ready();
+  }
+});
+
+function hud() {
+  $('score').textContent = run.score;
+  $('best').textContent = best;
+  $('time').textContent = Math.floor(run.seconds / 60) + ':' + String(run.seconds % 60).padStart(2, '0');
+}
+function start() {
+  const course = seed ^ Math.imul(round, 0x9e3779b9);
+  run = {
+    round, mode, started: performance.now(), ticks: 0, seconds: nightSeconds,
+    score: 0, streak: 0, y: 140, speed: flightSpeed(mode, 0, 140),
+    wind: mode === 1 ? 60 : 0, distance: 0, cooldown: 0,
+    houses: [], gifts: [], nextHouse: 155, town: mulberry32(course)
+  };
+  $('menu').hidden = true;
+  hud();
+  populate();
+}
+play.onclick = start;
+function finish() {
+  best = Math.max(best, run.score);
+  hud();
+  drag = null;
+  keys.clear();
+  $('menu').hidden = false;
+  $('heading').textContent = 'Tonight: ' + run.score + ' points';
+  Syncd.score(best);
+  Syncd.say('result-' + run.round + '-' + player.id, player.name + ' scored ' + run.score + ' points tonight!');
+  $('actions').replaceChildren();
+  play.disabled = true;
+  if (round > run.round) return ready();
+  if (room) {
+    $('message').textContent = 'Vote in chat for the next night.';
+    Syncd.poll(pollId(), 'Santa’s Sleigh Run: which night next?', modes, { seconds: 12 });
+  } else {
+    $('message').textContent = 'Choose your next night';
+    modes.forEach((name, choice) => {
+      const button = document.createElement('button');
+      button.textContent = name;
+      button.onclick = () => {
+        apply({ type: 'result', id: pollId(), choice });
+        ready();
+        start();
+      };
+      $('actions').appendChild(button);
+    });
+  }
+}
+
+// Route positions are distances from takeoff, never frame counts or screen
+// coordinates. Every screen draws houses from the same seeded sequence.
+function populate() {
+  const r = run, ahead = r.distance + width + 180;
+  while (r.nextHouse < ahead) {
+    r.houses.push({ x: r.nextHouse, y: 289 + r.town() * (lowestChimney - 289), color: Math.floor(r.town() * 4), delivered: false });
+    r.nextHouse += r.mode === 2 ? 182 + r.town() * 30 : 204 + r.town() * 58;
+  }
+  while (r.houses[0].x < r.distance - width - 180) r.houses.shift();
+}
+// Skim the rooftops for a shorter drop, but less time between chimneys.
+function flightSpeed(mode, seconds, y) {
+  const lowBoost = Math.max(0, (y - 140) / 88) * 24;
+  return (mode === 2 ? 162 : 116) + seconds * 1.1 + lowBoost;
+}
+const fall = 310, mouth = 24;
+function inRange(house) {
+  // Wind carries the gift left, in the same direction as the roofs.
+  const time = (house.y - run.y - 24) / fall;
+  const lead = (run.speed - run.wind) * time;
+  return !house.delivered && Math.abs(house.x - run.distance - lead) <= mouth - 2;
+}
+function drop() {
+  if (!run?.seconds || run.cooldown > 0) return;
+  run.gifts.push({ x: 0, y: run.y + 24, high: run.y <= 110 });
+  run.cooldown = .42;
+}
+function steer(y) { run.y = Math.max(52, Math.min(228, y)); }
+function step(dt) {
+  const r = run;
+  steer(r.y + (keys.has('ArrowDown') - keys.has('ArrowUp')) * dt * 210);
+  r.speed = flightSpeed(r.mode, r.ticks / ticksPerSecond, r.y);
+  r.distance += r.speed * dt;
+  r.cooldown -= dt;
+  populate();
+  for (const gift of r.gifts) {
+    gift.y += fall * dt;
+    gift.x -= r.wind * dt;
+    for (const house of r.houses) {
+      if (house.delivered || gift.y < house.y || gift.y - fall * dt >= house.y) continue;
+      if (Math.abs(house.x - r.distance - gift.x) > mouth) continue;
+      house.delivered = gift.delivered = true;
+      house.flash = 1;
+      house.streakBonus = r.streak * 5;
+      house.high = gift.high;
+      r.streak++;
+      r.score += 10 + house.streakBonus + (gift.high ? 5 : 0);
+      hud();
+      break;
+    }
+    // Below the lowest possible chimney, this present can't score.
+    if (!gift.delivered && gift.y > lowestChimney) r.streak = 0;
+  }
+  r.gifts = r.gifts.filter(g => !g.delivered && g.y <= lowestChimney);
+  for (const house of r.houses) if (house.flash > 0) house.flash -= dt;
+}
+
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    if (e.target.tagName === 'BUTTON') return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (run?.seconds) drop();
+    else if (!play.disabled) start();
+  } else if (run?.seconds && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    e.preventDefault();
+    keys.add(e.key);
+  }
+});
+window.addEventListener('keyup', e => keys.delete(e.key));
+window.addEventListener('blur', () => { keys.clear(); drag = null; });
+canvas.onpointerdown = e => {
+  if (!run?.seconds || e.button !== 0) return;
+  if (drag) return drop();
+  canvas.setPointerCapture(e.pointerId);
+  drag = { id: e.pointerId, y: e.clientY, moving: false };
+};
+canvas.onpointermove = e => {
+  if (e.pointerId !== drag?.id) return;
+  const dy = e.clientY - drag.y;
+  if (!drag.moving && Math.abs(dy) < 4) return;
+  drag.moving = true;
+  steer(run.y + dy * height / canvas.clientHeight / verticalScale);
+  drag.y = e.clientY;
+};
+canvas.onpointerup = e => {
+  if (e.pointerId !== drag?.id) return;
+  if (!drag.moving) drop();
+  drag = null;
+};
+canvas.onlostpointercapture = e => { if (e.pointerId === drag?.id) drag = null; };
+
+// Draw in logical units. Portrait screens get extra sky, wide ones more town.
+let dpr;
+function resize() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!w || !h) return;
+  dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  const unit = Math.min(w / 480, h / 440);
+  width = w / unit;
+  height = h / unit;
+  verticalScale = Math.min(1.35, height / 440);
+  ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+  ctx.lineJoin = ctx.lineCap = 'round';
+}
+new ResizeObserver(resize).observe(canvas);
+resize();
+const paths = new Map();
+function path(d, fill, stroke, thickness = 1) {
+  if (!paths.has(d)) paths.set(d, new Path2D(d));
+  const p = paths.get(d);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(p); }
+  if (stroke) { ctx.lineWidth = thickness; ctx.strokeStyle = stroke; ctx.stroke(p); }
+}
+function rect(x, y, w, h, color) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x, y, w, h);
+}
+function dot(x, y, radius, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, 2 * Math.PI);
+  ctx.fill();
+}
+function glow(x, y, radius, color) {
+  const light = ctx.createRadialGradient(x, y, 0, x, y, radius);
+  light.addColorStop(0, color);
+  light.addColorStop(1, 'transparent');
+  rect(x - radius, y - radius, 2 * radius, 2 * radius, light);
+}
+function star(x, y, size, color) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  path('M0 -1Q.1 -.1 .8 0Q.1 .1 0 1Q-.1 .1 -.8 0Q-.1 -.1 0 -1', color);
+  ctx.restore();
+}
+function present(x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  path('M0 -5C-14 -5 -6 -15 0 -6C6 -15 14 -5 0 -5', null, '#ffdb62', 2);
+  rect(-8, -4, 16, 13, '#d71940');
+  rect(-9, -6, 18, 5, '#ff4b51');
+  rect(-2, -6, 4, 15, '#ffe17c');
+  ctx.restore();
+}
+
+// Santa, his sleigh and the reindeer share an origin at the drop point.
+function sleigh(x, y, scale) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.save();
+  for (let i = 0; i < 32; i++) {
+    const t = (i / 32 + clock * .55) % 1;
+    ctx.globalAlpha = 1 - t;
+    star(-27 - 102 * t, 12 + 8 * Math.sin(i * 43 + t * 5) + t * 14, i % 4 ? 1.2 : 3.4, '#ffe698');
+  }
+  ctx.restore();
+  path('M14 -2Q30 16 56 -2M14 -2Q34 9 53 -5', null, '#ffd169', 1.2);
+  // Sack and parcels.
+  path('M-35 5Q-44 -9 -29 -16L-34 -23L-21 -21L-25 -16Q-12 -11 -12 6Z', '#a72437');
+  path('M-31 -16L-23 -15', null, '#ffbe4c', 2);
+  rect(-25, -18, 13, 15, '#159884');
+  rect(-20, -18, 3, 14, '#88ebba');
+  present(-16, -9, .8);
+  // Coat, hat and beard.
+  dot(-1, -4, 13, '#e1253d');
+  path('M-11 -21Q-28 -28 -28 -15Q-21 -20 -12 -8Z', '#c61835');
+  dot(-28, -15, 3.6, '#fff8ed');
+  path('M-15 -14Q-14 -37 3 -30Q10 -27 9 -16Z', '#f83340');
+  dot(1, -15, 10.4, '#fffaf0');
+  dot(4, -17, 8, '#ffb480');
+  path('M-11 -21Q0 -25 10 -21', null, '#fffdf4', 5);
+  path('M-7 -17Q-5 -9 2 -12Q6 -8 12 -12Q12 -4 6 -1Q-9 -3 -7 -17', '#fffdf6');
+  dot(7, -17, 1.15, '#291733');
+  dot(11, -14, 2.8, '#fb7958');
+  dot(12, -3, 4.4, '#fff8ed');
+  dot(16, -4, 4, '#197361');
+  // Gold runners and curled bow.
+  path('M-20 12L-23 19M14 12L18 19M-33 19H22Q34 19 33 11', null, '#ffc43e', 2.5);
+  path('M-38 -6Q-26 1 -6 1H17L24 -5Q26 13 12 14H-22Q-34 12 -38 -6Z', '#c91537');
+  path('M-37 -5Q-25 7 21 2Q17 10 6 10H-20Q-29 10 -37 -5', '#f43545');
+  path('M-38 -6Q-25 2 15 1Q21 1 23 -4Q27 -11 29 -6Q31 -2 27 -3', null, '#ffcf47', 2.6);
+  star(-4, 7, 4.6, '#ffe585');
+  // Reindeer in flight.
+  ctx.translate(53, -5 + Math.sin(clock * 5) * 1.6);
+  path('M-9 -2Q-19 -10 -19 -5Q-19 0 -11 1', '#fff2cc');
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.rotate(side * .2 * Math.sin(clock * 8));
+    path('M-6 3L-12 10L-20 9M4 3L14 5L18 11', null, side === 1 ? '#ba6134' : '#783c32', 3.8);
+    path('M-19 9L-21 9M18 11L19 12', null, '#422434', 3.8);
+    ctx.restore();
+  }
+  path('M-12 1Q-14 -6 -4 -6H3L9 -15L16 -11Q12 10 -4 7Q-12 7 -12 1', '#cd713e');
+  path('M-6 6Q8 7 10 -10L16 -10Q12 10 -6 6', '#ffdb9f');
+  path('M6 -9L14 -6', null, '#da1b39', 3);
+  dot(14, -5, 2.1, '#ffdf53');
+  path('M10 -19Q2 -21 2 -29M4 -23L-2 -25M10 -19L8 -28M15 -19L15 -29M15 -23L20 -27', null, '#f0b16b', 2.2);
+  path('M12 -19Q-3 -22 5 -15L10 -14Q9 -20 16 -21Q22 -21 22 -15L28 -14Q28 -6 16 -9Q9 -10 10 -16', '#df8850');
+  dot(18, -16, 1.45, '#28192c');
+  dot(27, -14, 3, '#ff3646');
+  glow(27, -14, 10, '#ff513787');
+  dot(26, -15, .9, '#fffdd9');
+  ctx.restore();
+}
+
+const random = mulberry32(1225);
+const flakes = Array.from({ length: 260 }, () => [random(), random(), random()]);
+function sky(scroll, storm) {
+  const paint = ctx.createLinearGradient(0, 0, 0, height);
+  paint.addColorStop(0, '#071337');
+  paint.addColorStop(.45, storm ? '#374978' : '#214b98');
+  paint.addColorStop(.74, '#8ca8dc');
+  paint.addColorStop(.87, '#ffbaab');
+  rect(0, 0, width, height, paint);
+  const moon = Math.min(width * .073, height * .089), mx = width * .82, my = height * .19;
+  glow(mx, my, moon * 3.4, '#ffefbc50');
+  dot(mx, my, moon * 1.19, '#fff6cd12');
+  dot(mx, my, moon, '#ffefb5');
+  dot(mx - moon * .09, my - moon * .06, moon * .93, '#fff8d2');
+  for (const [u, v, s] of flakes.slice(0, 120)) {
+    const x = u * width, y = v * height * .7;
+    if (Math.hypot(x - mx, y - my) < moon) continue;
+    if (s > .91) star(x, y, 3 + Math.sin(clock * 2 + x), '#ffedb8');
+    else dot(x, y, s + .28, '#eaf6ffad');
+  }
+  // Distant snowcaps, then two tiers of rooftops.
+  for (let i = -1; i < width / 195 + 2; i++) {
+    ctx.save();
+    ctx.translate(i * 195 - scroll * .07 % 195, height * .79);
+    path('M-145 40L0 -82L50 -41L74 -56L185 40Z', '#627fb7');
+    path('M-57 -34L0 -82L50 -41L20 -53L12 -49L-3 -66L-12 -55L-18 -60Z', '#b6cef0');
+    ctx.restore();
+  }
+  for (let layer = 1; layer <= 2; layer++) {
+    const offset = scroll * layer * .18;
+    const shade = layer === 1 ? '#455f98' : '#253e73';
+    for (let i = Math.floor(offset / 38) - 1; i < (offset + width) / 38 + 1; i++) {
+      const x = i * 38 - offset, y = height * (.72 + layer * .055) - 42 * Math.sin(i * 32 + layer) ** 2;
+      rect(x, y, 39, height - y, shade);
+      ctx.save();
+      ctx.translate(x, y);
+      path('M-3 1L19 -17L41 1Z', shade);
+      for (let j = 0; j < 6; j++) if ((j + i) % 4) rect(5 + j % 3 * 11, 6 + Math.floor(j / 3) * 12, 4, 6, '#ffdc9eac');
+      ctx.restore();
+    }
+  }
+}
+function pine(x, y) {
+  ctx.save();
+  ctx.translate(x, y);
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.translate(0, -i * 31);
+    ctx.scale(1 - i * .15, 1 - i * .08);
+    path('M0 -84L-45 0Q0 10 45 0Z', '#0b4257');
+    path('M0 -84L-39 -11L-13 -26L-18 -17L6 -36L29 -23Z', '#a8d4ed');
+    for (let j = -1; j <= 1; j++) dot(j * 22, -5 - j * j * 5, 2.6, j === 0 ? '#ff686a' : '#ffdf80');
+    ctx.restore();
+  }
+  star(0, -158, 10, '#ffe47d');
+  ctx.restore();
+}
+function house(x, y, color, delivered, aim) {
+  ctx.save();
+  ctx.translate(x, y);
+  // Frosted brick chimney and its opening.
+  rect(-18, 0, 36, 45, '#6c2d44');
+  rect(-18, 0, 27, 45, '#b94746');
+  rect(-18, 16, 13, 6, '#e16a50');
+  rect(-3, 24, 12, 6, '#e16a50');
+  if (aim) glow(0, 0, 54, '#ffd555cf');
+  rect(-24, 0, 48, 10, '#732e43');
+  rect(-25, -2, 50, 8, delivered ? '#4ae2ae' : aim ? '#ffcf42' : '#fff7e9');
+  rect(-20, -2, 40, 4, delivered ? '#147569' : '#42253c');
+  if (delivered) path('M-7 -16L-2 -11L7 -22', null, '#8affcf', 4);
+  rect(-74, 71, 148, height, ['#ad3648', '#117176', '#5e488f', '#cb6643'][color]);
+  rect(-74, 71, 148, 14, '#241f4955');
+  path('M-88 77L-65 32H65L88 77Z', '#233763');
+  path('M-81 60L-65 32H65L81 60Z', '#395586');
+  path('M-89 75L-68 31Q-66 27 -50 28L65 28Q70 28 74 38L89 75L75 64L60 39Q44 41 22 38Q10 55 3 39L-54 40Q-59 53 -64 47L-76 70Z', '#f1faff');
+  rect(-86, 73, 172, 6, '#b8ddf6');
+  for (let i = -5; i <= 5; i++) {
+    const bulb = ['#ffe392', '#ff6b64', '#7cf7d8'][(i + 6) % 3];
+    dot(i * 15, 80, 3, bulb);
+  }
+  for (const side of [-1, 1]) {
+    const wx = side * 46;
+    glow(wx, 110, 37, '#ffb34c77');
+    rect(wx - 15, 92, 30, 35, '#402c4a');
+    rect(wx - 12, 95, 24, 28, '#ffbd58');
+    rect(wx - 12, 96, 24, 11, '#fff3ab');
+    rect(wx - 1, 94, 2, 31, '#713d4b');
+    rect(wx - 13, 107, 26, 3, '#713d4b');
+    rect(wx - 17, 124, 34, 5, '#e5f6ff');
+  }
+  rect(-19, 95, 38, height, '#17294c');
+  rect(-15, 99, 30, height, '#893745');
+  dot(0, 113, 10, '#138362');
+  dot(0, 113, 5, '#893745');
+  dot(0, 105, 3.5, '#ff5862');
+  dot(9, 131, 2, '#ffdb78');
+  ctx.restore();
+}
+function town() {
+  if (!run?.seconds) {
+    for (let i = 0; i < width / 238 + 1; i++) {
+      const x = i * 238 + 49;
+      pine(x + 115, height + 20);
+      house(x, height - 131 + i % 2 * 24, i % 4, false, false);
+    }
+    return;
+  }
+  const origin = width * .23, sy = verticalScale;
+  ctx.save();
+  ctx.translate(0, (height - 440 * sy) * .62);
+  const ground = lowestChimney * sy + 152;
+  rect(0, ground - 35, width, height, '#b9d1ef');
+  let target = null;
+  for (const h of run.houses) {
+    const dx = h.x - run.distance, x = origin + dx;
+    if (x < -200 || x > width + 90) continue;
+    const aim = inRange(h);
+    if (aim) target = h;
+    pine(x + 116, ground - 16);
+    house(x, h.y * sy, h.color, h.delivered, aim);
+  }
+  rect(0, ground, width, height, '#d5e6fb');
+  for (let x = -run.distance % 150; x < width + 150; x += 150) {
+    ctx.beginPath();
+    ctx.ellipse(x, ground + 5, 100, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (run.cooldown <= 0) {
+    for (let y = run.y + 32; y < (target ? target.y : 290); y += 12) {
+      const x = origin - run.wind * (y - run.y - 24) / fall;
+      dot(x, y * sy, target ? 2.6 : 1.6, target ? '#ffdb59' : '#ffffff8c');
+    }
+  }
+  for (const g of run.gifts) present(origin + g.x, g.y * sy, 1.25);
+  sleigh(origin, run.y * sy, 1);
+  for (const h of run.houses) {
+    if (!h.delivered || h.flash <= 0) continue;
+    // Let the points linger above the roof as the chimney scrolls away.
+    const x = Math.max(68, origin + h.x - run.distance + 48);
+    const y = h.y * sy - 36 - 36 * (1 - h.flash);
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, h.flash * 2);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#fff7bb';
+    ctx.strokeStyle = '#122d62';
+    ctx.lineWidth = 4;
+    const lines = ['+10'];
+    if (h.streakBonus) lines.push('+' + h.streakBonus + ' streak');
+    if (h.high) lines.push('+5 high drop');
+    lines.forEach((line, i) => {
+      ctx.font = i ? 'bold 16px system-ui' : 'bold 22px system-ui';
+      ctx.strokeText(line, x, y - 20 * i);
+      ctx.fillText(line, x, y - 20 * i);
+    });
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function draw() {
+  const flying = run?.seconds, storm = (flying ? run.mode : mode) === 1;
+  sky(flying ? run.distance : 0, storm);
+  town();
+  const count = storm ? flakes.length : 55;
+  for (let i = 0; i < count; i++) {
+    const [u, v, s] = flakes[i];
+    const drift = clock * (storm ? 132 : 12) * (s + .4) + (flying ? run.distance * .4 : 0);
+    dot((u * width + width - drift % width) % width, (v * height + clock * (15 + s * 32)) % height, .6 + s * 1.4, '#ffffffad');
+  }
+  if (!flying && canvas.clientHeight > 170) {
+    const scale = Math.min(height / 252, width / 255);
+    const y = canvas.clientHeight <= 210 ? .19 : .235;
+    sleigh(width / 2 - scale * 21, height * y + Math.sin(clock * 2) * 3, scale);
+  }
+}
+let previous = 0;
+function frame(now) {
+  if (window.devicePixelRatio !== dpr) resize();
+  const dt = Math.min(.1, (now - previous) / 1000);
+  previous = now;
+  clock += dt;
+  if (run?.seconds) {
+    // Use real elapsed time for the night, even after a slow or hidden frame.
+    const ticks = Math.min(nightSeconds * ticksPerSecond,
+      Math.floor((now - run.started) * ticksPerSecond / 1000));
+    while (run.ticks < ticks) {
+      run.ticks++;
+      step(1 / ticksPerSecond);
+    }
+    const seconds = nightSeconds - Math.floor(run.ticks / ticksPerSecond);
+    if (seconds !== run.seconds) {
+      run.seconds = seconds;
+      if (seconds) hud();
+      else finish();
+    }
+  }
+  if (width) draw();
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
